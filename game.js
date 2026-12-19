@@ -1720,7 +1720,9 @@ document.getElementById('hud-mute-btn').addEventListener('click', () => { SoundF
 document.getElementById('start-game-btn').addEventListener('click', () => {
   SoundFX.init();
   const begin = () => { document.getElementById('cover-screen').classList.add('hidden'); startPhoneIntro(); };
-  if (!Manual.seen()) Manual.open(begin); else begin();
+  if (typeof Tutorial !== 'undefined' && !Tutorial.seen()) Tutorial.start();
+  else if (!Manual.seen()) Manual.open(begin);
+  else begin();
 });
 document.getElementById('btn-stay-friends').addEventListener('click', () => { SoundFX.init(); stayWithFriends(); });
 document.getElementById('story-skip-btn').addEventListener('click', () => StoryCutscene.finish(() => triggerEnding('bad')));
@@ -1728,10 +1730,257 @@ document.getElementById('storybook-overlay').addEventListener('click', () => Sto
 document.getElementById('sb-skip-btn').addEventListener('click', (e) => { e.stopPropagation(); Storybook.finish(); });
 document.getElementById('btn-rush-home').addEventListener('click', () => { SoundFX.init(); enterHouseAt1145(); });
 document.getElementById('dialogue-close-btn').addEventListener('click', advanceDialogue);
-const questCardEl = document.getElementById('quest-card');
-if (window.matchMedia('(max-width: 639px), (max-height: 500px)').matches) questCardEl.classList.add('compact');
-questCardEl.addEventListener('click', () => questCardEl.classList.toggle('compact'));
+if (questCardEl) {
+  if (window.matchMedia('(max-width: 639px), (max-height: 500px)').matches) questCardEl.classList.add('compact');
+  questCardEl.addEventListener('click', () => questCardEl.classList.toggle('compact'));
+}
 document.getElementById('restart-game-btn').addEventListener('click', fullRestart);
+
+/*************************************************************************
+ * 12. PAUSE MENU
+ *************************************************************************/
+const PauseMenuGame = {
+  canOpen() { return window.__hmhReady === true && !manualOpen && !Pause.has('menu') && loopState.phase !== 'cover' && loopState.phase !== 'ending' && document.getElementById('cover-screen').classList.contains('hidden'); },
+  open() { if (!this.canOpen()) return; SoundFX.init(); Pause.add('menu'); try { document.getElementById('pause-resume-btn').focus({ preventScroll: true }); } catch (e) {} },
+  close() { if (!Pause.has('menu')) return; Pause.remove('menu'); try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {} SoundFX.init(); }
+};
+document.getElementById('hud-pause-btn').addEventListener('click', () => { SoundFX.init(); if (Pause.has('menu')) PauseMenu.close(); else PauseMenu.open(); });
+document.getElementById('pause-resume-btn').addEventListener('click', () => PauseMenu.close());
+document.getElementById('pause-restart-btn').addEventListener('click', () => { PauseMenu.close(); fullRestart(); });
+document.getElementById('pause-manual-btn').addEventListener('click', () => { SoundFX.init(); Manual.open(); });
+document.getElementById('pause-quit-btn').addEventListener('click', () => { PauseMenu.close(); quitToTitle(); });
+
+/*************************************************************************
+ * 13. VISIBILITY, FOCUS, AUDIO UNLOCK & GAMEPIX EVENTS
+ *************************************************************************/
+document.addEventListener('visibilitychange', () => { if (document.hidden) Pause.add('hidden'); else Pause.remove('hidden'); });
+window.addEventListener('pagehide', () => Pause.add('hidden'));
+window.addEventListener('pageshow', () => { if (!document.hidden) Pause.remove('hidden'); });
+window.addEventListener('blur', () => Pause.add('blur'));
+window.addEventListener('focus', () => Pause.remove('blur'));
+if (document.hidden) Pause.add('hidden');
+['pointerdown', 'touchstart', 'keydown'].forEach(type => {
+  window.addEventListener(type, () => { if (Pause.has('blur') && !document.hidden) Pause.remove('blur'); SoundFX.init(); }, { capture: true, passive: true });
+});
+GamePixSafe.listen(
+  () => { GamePixSafe.silent = true; try { Pause.add('sdk'); } finally { GamePixSafe.silent = false; } },
+  () => { GamePixSafe.silent = true; try { Pause.remove('sdk'); } finally { GamePixSafe.silent = false; } }
+);
+window.addEventListener('load', () => { onResize(); });
+
+/*************************************************************************
+ * 14. LOADING SCREEN
+ *************************************************************************/
+function preloadImage(src, timeoutMs = 8000) {
+  return new Promise(resolve => {
+    let settled = false; const finish = () => { if (!settled) { settled = true; resolve(); } };
+    const img = new Image();
+    img.onload = () => { if (img.decode) img.decode().then(finish, finish); else finish(); };
+    img.onerror = finish; setTimeout(finish, timeoutMs); img.src = src;
+  });
+}
+function bootGame() {
+  const screen = document.getElementById('loading-screen'), fill = document.getElementById('loading-bar-fill'), label = document.getElementById('loading-text');
+  const assets = ['./cover-page.jpeg', './game-background.jpg', './mr.igawa.png', './mr.zuka.png', './bedroom-art.png'];
+  const total = assets.length + 2; let done = 0;
+  const step = (text) => { done += 1; if (fill) fill.style.width = `${Math.round((done / total) * 100)}%`; if (label && text) label.textContent = text; };
+  onResize(); requestAnimationFrame(animate);
+  const fonts = (document.fonts && document.fonts.load) ? Promise.race([Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('500 14px Inter')]), new Promise(r => setTimeout(r, 3500))]).catch(() => {}) : Promise.resolve();
+  const jobs = [fonts.then(() => step('Preparing the house…'))].concat(assets.map(src => preloadImage(src).then(() => step())));
+  Promise.all(jobs).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))).then(() => {
+    step('Ready'); window.__hmhReady = true; screen.setAttribute('aria-busy', 'false'); screen.classList.add('is-done');
+    setTimeout(() => { screen.classList.add('is-gone'); }, 700); GamePixSafe.loaded(); setTimeout(() => Storybook.preload(), 2000);
+  });
+}
+bootGame();
+
+/*************************************************************************
+ * 15. TUTORIAL MODE
+ *************************************************************************/
+const Tutorial = {
+  storageKey: 'holdMyHand.tutorialDone',
+  mode: false,
+  declinedThisSession: false,
+  index: 0,
+  startPos: null,
+  splashUntil: 0,
+  spotEl: null,
+  restoreCompact: false,
+  seenInSession: false,
+  shelfPoint: null,
+  seen() {
+    if (this.seenInSession || this.declinedThisSession) return true;
+    if (/[?&]tutorial(=1|&|$)/.test(location.search)) return false;
+    try { return localStorage.getItem(this.storageKey) === '1'; } catch (e) { return false; }
+  },
+  markSeen() {
+    this.seenInSession = true;
+    try { localStorage.setItem(this.storageKey, '1'); } catch (e) {}
+  },
+  holdsClock() { return this.mode; },
+  steps() {
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const tap = touch ? 'Tap' : 'Click';
+    return [
+      { title: 'Walk Around',
+        text: touch ? '<strong>Tap</strong> the floor to walk there. Try walking a few steps.'
+                    : '<strong>Click</strong> the floor to walk there (or use <strong>W A S D</strong> / arrow keys). Try walking a few steps.',
+        gate: 'move' },
+      { title: 'Inspect Things',
+        text: `<strong>${tap}</strong> glowing furniture to inspect it. Go to the <strong>Mythology Bookshelf</strong> (follow the arrow) and inspect it.`,
+        gate: 'interact', interactId: 'bookshelf', target: () => this.bookshelfPoint() },
+      { title: 'Collect Clues',
+        text: 'Each discovery becomes a clue. Find all four: <strong>Key</strong>, <strong>Mythology</strong>, <strong>Letters</strong> and <strong>Stopwatch</strong>. The Main Quest card always tells you what to do next.',
+        spot: '#quest-card', next: true },
+      { title: 'Watch the Clock',
+        text: 'The night ends at <strong>12:15 AM</strong>. Then time rewinds and your clues reset, so use each loop well. In the tutorial the clock is paused.',
+        spot: '.hud-countdown-pill', next: true },
+      { title: 'Stay With Dad',
+        text: `${tap} Dad to talk to him. Once you have all four clues, wait until he lies in bed, then choose <strong>Hold My Hand</strong> and stay beside him until 12:15 AM.`,
+        target: () => new THREE.Vector3(zuka.position.x, 2.4, zuka.position.z), next: true, nextLabel: 'START THE NIGHT' }
+    ];
+  },
+  bookshelfPoint() {
+    if (!this.shelfPoint) {
+      const b = new THREE.Box3().setFromObject(shelfGroup);
+      this.shelfPoint = new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y + 0.2, (b.min.z + b.max.z) / 2);
+    }
+    return this.shelfPoint;
+  },
+  syncButtons() {
+    document.getElementById('hud-quit-btn').style.display = this.mode ? '' : 'none';
+    document.getElementById('hud-tutorial-btn').style.display = this.mode ? 'none' : '';
+  },
+  start() {
+    if (ClockAnim.active || loopState.rewinding) return;
+    SoundFX.init();
+    closingToken++;
+    resetPersistentState();
+    loopState = newLoopState('house');
+    loopState.inGameMinutes = 15;
+    hideDialogue(); updateClueBadges();
+    document.getElementById('cover-screen').classList.add('hidden');
+    document.getElementById('phone-overlay').classList.add('hidden');
+    document.getElementById('ending-screen').classList.add('hidden');
+    document.getElementById('game-hud').classList.remove('hidden');
+    resetPositionsForLoop();
+    placeCamera(0, true);
+    this.mode = true; this.index = 0;
+    this.syncButtons();
+    const root = document.getElementById('tutorial');
+    root.classList.remove('hidden');
+    const splash = document.getElementById('tut-splash');
+    splash.style.display = 'flex';
+    splash.style.animation = 'none'; void splash.offsetWidth; splash.style.animation = '';
+    this.splashUntil = performance.now() + 2600;
+    setTimeout(() => { splash.style.display = 'none'; }, 2650);
+    SoundFX.playChime();
+    this.show();
+  },
+  show() {
+    const steps = this.steps();
+    const s = steps[this.index];
+    this.spotOff();
+    document.getElementById('tut-step').textContent = `Step ${this.index + 1} / ${steps.length}`;
+    document.getElementById('tut-title').textContent = s.title;
+    document.getElementById('tut-text').innerHTML = s.text;
+    const nextBtn = document.getElementById('tut-next');
+    nextBtn.style.display = s.next ? '' : 'none';
+    nextBtn.textContent = s.nextLabel || 'NEXT';
+    this.startPos = igawa.position.clone();
+    if (s.spot) this.spotOn(s.spot);
+    const card = document.getElementById('tut-card');
+    card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+  },
+  advance() {
+    if (!this.mode) return;
+    SoundFX.playChime();
+    this.index++;
+    if (this.index >= this.steps().length) this.finish();
+    else this.show();
+  },
+  hideUI() {
+    this.spotOff();
+    document.getElementById('tutorial').classList.add('hidden');
+    document.getElementById('tut-splash').style.display = 'none';
+    document.getElementById('tut-pointer').style.display = 'none';
+  },
+  finish() {
+    this.mode = false; this.markSeen(); this.hideUI(); this.syncButtons();
+    resetPersistentState();
+    hideDialogue();
+    startPhoneIntro();
+  },
+  quit() {
+    if (!this.mode) return;
+    this.mode = false; this.declinedThisSession = true; this.hideUI(); this.syncButtons();
+    closingToken++;
+    resetPersistentState();
+    loopState = newLoopState('cover');
+    hideDialogue(); updateClueBadges();
+    resetPositionsForLoop();
+    document.getElementById('game-hud').classList.add('hidden');
+    document.getElementById('cover-screen').classList.remove('hidden');
+  },
+  spotOn(sel) {
+    this.spotEl = document.querySelector(sel);
+    if (!this.spotEl) return;
+    this.spotEl.classList.add('tut-spot');
+    if (this.spotEl.id === 'quest-card' && this.spotEl.classList.contains('compact')) {
+      this.spotEl.classList.remove('compact');
+      this.restoreCompact = true;
+    }
+  },
+  spotOff() {
+    if (!this.spotEl) return;
+    this.spotEl.classList.remove('tut-spot');
+    if (this.restoreCompact) this.spotEl.classList.add('compact');
+    this.restoreCompact = false;
+    this.spotEl = null;
+  },
+  onInteract(id) {
+    if (!this.mode) return;
+    const s = this.steps()[this.index];
+    if (s.gate === 'interact' && id === s.interactId) this.advance();
+  },
+  frame() {
+    if (!this.mode) return;
+    const s = this.steps()[this.index];
+    const splashing = performance.now() < this.splashUntil;
+    if (splashing) this.startPos = igawa.position.clone();
+    else if (s.gate === 'move' && igawa.position.distanceTo(this.startPos) > 2.2) { this.advance(); return; }
+
+    const dlgOpen = !document.getElementById('dialogue-box').classList.contains('hidden');
+    const away = splashing || dlgOpen || manualOpen || loopState.sceneLock;
+    document.getElementById('tut-card').classList.toggle('away', away);
+
+    const ptr = document.getElementById('tut-pointer');
+    let shown = false;
+    if (!away && s.target) {
+      const rect = canvas.getBoundingClientRect();
+      const v = s.target().clone().project(camera);
+      const x = rect.left + (v.x * 0.5 + 0.5) * rect.width;
+      const y = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
+      if (v.z < 1 && x > 8 && x < window.innerWidth - 8 && y > 8 && y < window.innerHeight - 8) {
+        ptr.style.left = `${x}px`; ptr.style.top = `${y}px`;
+        shown = true;
+      }
+    }
+    ptr.style.display = shown ? 'block' : 'none';
+  }
+};
+document.getElementById('tut-next').addEventListener('click', () => { SoundFX.init(); Tutorial.advance(); });
+document.getElementById('hud-quit-btn').addEventListener('click', () => { SoundFX.init(); Tutorial.quit(); });
+document.getElementById('cover-tutorial-btn').addEventListener('click', () => Tutorial.start());
+document.getElementById('hud-tutorial-btn').addEventListener('click', () => {
+  SoundFX.init();
+  if (loopState.phase === 'house' && !loopState.sceneLock &&
+      !window.confirm('Leave this run and start the tutorial? Your current progress will be lost.')) return;
+  Tutorial.start();
+});
+document.getElementById('btn-hang-up').addEventListener('click', () => {
+  document.getElementById('phone-overlay').classList.add('call-ended');
+});
 
 /*************************************************************************
  * 12. PAUSE MENU
@@ -1800,7 +2049,7 @@ bootGame();
      *   - QUIT (top right) leaves the tutorial and returns to the title screen
      * Add ?tutorial=1 to the URL to treat every visit as a first visit while testing.
      *************************************************************************/
-    const Tutorial = {
+    const TutorialMode = {
       storageKey: 'holdMyHand.tutorialDone',   // new key: ignores flags saved by earlier builds
       mode: false,
       declinedThisSession: false,   // QUIT: don't push the tutorial again until the next visit           // true for the whole practice night
