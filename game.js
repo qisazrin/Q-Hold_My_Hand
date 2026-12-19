@@ -1730,9 +1730,18 @@ document.getElementById('storybook-overlay').addEventListener('click', () => Sto
 document.getElementById('sb-skip-btn').addEventListener('click', (e) => { e.stopPropagation(); Storybook.finish(); });
 document.getElementById('btn-rush-home').addEventListener('click', () => { SoundFX.init(); enterHouseAt1145(); });
 document.getElementById('dialogue-close-btn').addEventListener('click', advanceDialogue);
+const questCardEl = document.getElementById('quest-card');
 if (questCardEl) {
-  if (window.matchMedia('(max-width: 639px), (max-height: 500px)').matches) questCardEl.classList.add('compact');
-  questCardEl.addEventListener('click', () => questCardEl.classList.toggle('compact'));
+  const mediaQuery = window.matchMedia('(max-width: 639px) and (max-height: 500px)');
+  const syncCompact = () => {
+    questCardEl.classList.toggle('compact', mediaQuery.matches);
+  };
+
+  syncCompact();
+  mediaQuery.addEventListener('change', syncCompact);
+  questCardEl.addEventListener('click', () => {
+    questCardEl.classList.toggle('compact');
+  });
 }
 document.getElementById('restart-game-btn').addEventListener('click', fullRestart);
 
