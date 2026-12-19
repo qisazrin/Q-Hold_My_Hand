@@ -18,30 +18,6 @@
         #070b18;
     }
 
-  /* LOADING SCREEN BACKGROUND */
-#loading-screen {
-    position: fixed;
-    inset: 0;
-    z-index: 99999;
-
-    background-image:
-        linear-gradient(
-            rgba(5, 8, 25, 0.65),
-            rgba(5, 8, 25, 0.80)
-        ),
-        url("./loading-background.jpg");
-
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-}
-
-/* Keep loading content above the background */
-.loading-inner {
-    position: relative;
-    z-index: 1;
-}
-
     @keyframes pulseGold {
       0%, 100% { box-shadow: 0 0 18px rgba(245, 185, 66, 0.45), 0 0 40px rgba(245, 185, 66, 0.18); }
       50% { box-shadow: 0 0 28px rgba(245, 185, 66, 0.8), 0 0 60px rgba(245, 185, 66, 0.35); }
@@ -1062,43 +1038,49 @@
 
     /* ---- Loading screen ---- */
     #loading-screen {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-
-    /* Japanese time-loop background */
-    background:
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      margin: 0;
+      overflow: hidden;
+      background-image:
         linear-gradient(
-            rgba(5, 8, 25, 0.25),
-            rgba(5, 8, 25, 0.45)
+          rgba(5, 8, 25, 0.20),
+          rgba(5, 8, 25, 0.35)
         ),
-        url("./loading-background.jpg");
-
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-
-    opacity: 1;
-    transition: opacity 0.6s ease;
+        url("./loading-background.png");
+      background-size: cover;
+      background-position: center center;
+      background-repeat: no-repeat;
+      opacity: 1;
+      transition: opacity 0.6s ease;
     }
 
-   #loading-screen.is-done {
-    opacity: 0;
-    pointer-events: none;
-  }
+    #loading-screen.is-done {
+      opacity: 0;
+      pointer-events: none;
+    }
 
-   #loading-screen.is-gone {
-    display: none;
-  }
+    #loading-screen.is-gone {
+      display: none;
+    }
 
-    #loading-screen.is-done { opacity: 0; pointer-events: none; }
-    #loading-screen.is-gone { display: none; }
-    .loading-inner { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; max-width: 100%; }
+    .loading-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+      max-width: 100%;
+    }
+
     .loading-clock {
       position: relative; width: 58px; height: 58px; border-radius: 50%;
       border: 3px solid #f5b942; box-shadow: 0 0 18px rgba(245, 185, 66, 0.55), inset 0 0 12px rgba(245, 185, 66, 0.25);
