@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>Hold My Hand</title>
+  <!-- Game Icon Favicon -->
+  <link rel="icon" type="image/png" href="./favicon-hold-my-hand.png?v=2" />
+  <!-- Google Fonts: Cinzel & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css">
+  <!-- Scripts are deferred so the loading screen paints first. They still run in this order: Tailwind, Three.js, GamePix SDK, game.js -->
+  <!-- Tailwind CSS -->
+  <script defer src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js (r128) -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- GamePix SDK (optional: the game keeps working if it cannot be loaded, e.g. when testing locally) -->
+  <script defer src="https://integration.gamepix.com/sdk/v3/gamepix.sdk.js"></script>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+  <!-- LOADING SCREEN (visible from the first paint; hidden by game.js once Three.js, textures and images are ready) -->
+  <div id="loading-screen" role="status" aria-live="polite" aria-busy="true">
+    <div class="loading-inner">
+      <div class="loading-clock" aria-hidden="true"><i></i></div>
+      <div class="loading-title font-title">HOLD MY HAND</div>
+      <div class="loading-bar" aria-hidden="true"><i id="loading-bar-fill"></i></div>
+      <div id="loading-text" class="loading-text">Loading…</div>
+    </div>
+  </div>
+
+  <!-- 3D GAME CANVAS -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HOVER TOOLTIP -->
+  <div id="hover-tooltip" class="hidden fixed z-30 glass-panel px-2.5 py-1 rounded-lg text-xs font-semibold text-amber-200 shadow-lg"></div>
+
+  <!-- GOLDEN REWIND FLASH OVERLAY -->
+  <div id="rewind-flash" class="fixed inset-0 z-40 flex flex-col items-center justify-center">
+    <div class="font-title text-2xl sm:text-4xl tracking-widest text-amber-950 font-bold drop-shadow">
+      12:15 AM → 11:30 PM
+    </div>
+    <div class="text-amber-900 font-semibold mt-2 text-sm sm:text-base tracking-wide">
+      The Golden Stopwatch pulls you back...
+    </div>
+  </div>
+
+  <!-- VINTAGE BRASS CLOCK FULL-SCREEN ANIMATION OVERLAY (00:00 & REWIND) -->
+  <div id="clock-overlay" class="fixed inset-0 z-40 flex flex-col items-center justify-center overflow-hidden">
+    <div id="clock-overlay-bg"></div>
+    <div id="clock-vignette"></div>
+    <canvas id="clock-canvas" class="relative z-10 w-full h-full"></canvas>
+    <div class="absolute z-20 bottom-6 sm:bottom-10 inset-x-0 flex flex-col items-center text-center px-4 pointer-events-none">
+      <div id="clock-readout-time" class="font-title text-3xl sm:text-5xl font-extrabold tracking-[0.2em] text-amber-200 drop-shadow-[0_4px_18px_rgba(0,0,0,0.9)]">
+        00:00
+      </div>
+      <div id="clock-readout-sub" class="text-xs sm:text-sm uppercase tracking-[0.32em] font-semibold mt-2 text-amber-100/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+        TIME HAS RUN OUT
+      </div>
+    </div>
+  </div>
+
+  <!-- HOMECOMING CUTSCENE (Stay with Friends path): Igawa returns home & finds his father passed away -->
+  <div id="story-overlay" class="fixed inset-0 overflow-hidden" style="z-index: 45;">
+    <svg id="story-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#04061a" />
+          <stop offset="1" stop-color="#1d2250" />
+        </linearGradient>
+        <radialGradient id="moonGlow" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="#fef9c3" stop-opacity="0.55" />
+          <stop offset="1" stop-color="#fef9c3" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="warmGlow" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="#ffd98a" stop-opacity="0.9" />
+          <stop offset="1" stop-color="#ffd98a" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id="roomWall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2a2038" />
+          <stop offset="1" stop-color="#17111f" />
+        </linearGradient>
+        <!-- Igawa silhouette: origin at his feet -->
+        <g id="igawa-shape">
+          <line x1="-4" y1="-16" x2="-5" y2="0" stroke="#1e293b" stroke-width="6" stroke-linecap="round" />
+          <line x1="4" y1="-16" x2="5" y2="0" stroke="#1e293b" stroke-width="6" stroke-linecap="round" />
+          <rect x="-9" y="-46" width="18" height="32" rx="6" fill="#f59e0b" />
+          <rect x="-9" y="-46" width="18" height="10" rx="5" fill="#fbbf24" />
+          <circle cx="0" cy="-56" r="10" fill="#e8c4a0" />
+          <path d="M-10 -58 C-10 -68, 10 -68, 10 -58 C6 -62, -6 -62, -10 -58 Z" fill="#1c1410" />
+        </g>
+      </defs>
+
+      <!-- ===== OUTSIDE: night street & the house ===== -->
+      <g id="scene-outside" class="story-scene">
+        <rect width="800" height="450" fill="url(#skyGrad)" />
+        <circle cx="680" cy="80" r="70" fill="url(#moonGlow)" />
+        <circle cx="680" cy="80" r="24" fill="#fef9c3" />
+        <circle cx="670" cy="74" r="5" fill="#e7e5a8" opacity="0.7" />
+        <g fill="#f8fafc">
+          <circle class="story-star" cx="60" cy="40" r="1.6" />
+          <circle class="story-star" cx="150" cy="90" r="1.2" style="animation-delay:0.4s" />
+          <circle class="story-star" cx="240" cy="30" r="1.8" style="animation-delay:0.9s" />
+          <circle class="story-star" cx="330" cy="110" r="1.2" style="animation-delay:1.3s" />
+          <circle class="story-star" cx="420" cy="50" r="1.6" style="animation-delay:0.2s" />
+          <circle class="story-star" cx="520" cy="120" r="1.2" style="animation-delay:1.7s" />
+          <circle class="story-star" cx="590" cy="35" r="1.8" style="animation-delay:0.7s" />
+          <circle class="story-star" cx="760" cy="150" r="1.4" style="animation-delay:1.1s" />
+        </g>
+        <!-- fading distant fireworks from the party -->
+        <circle class="far-fw" cx="170" cy="130" r="46" stroke="#fde047" style="animation-delay:0s" />
+        <circle class="far-fw" cx="330" cy="80" r="40" stroke="#fb923c" style="animation-delay:0.9s" />
+        <circle class="far-fw" cx="250" cy="180" r="34" stroke="#f8fafc" style="animation-delay:1.7s" />
+
+        <!-- ground & road -->
+        <rect x="0" y="340" width="800" height="110" fill="#0e111d" />
+        <rect x="0" y="352" width="800" height="40" fill="#1a1e2e" />
+        <g stroke="#3b4256" stroke-width="3" stroke-dasharray="26 22">
+          <line x1="0" y1="372" x2="800" y2="372" />
+        </g>
+        <!-- street lamp -->
+        <rect x="118" y="220" width="5" height="122" fill="#2c3245" />
+        <circle cx="120" cy="216" r="46" fill="url(#warmGlow)" opacity="0.55" />
+        <circle cx="120" cy="216" r="7" fill="#ffe7a3" />
+
+        <!-- the house -->
+        <rect x="470" y="190" width="260" height="152" fill="#2b2338" />
+        <polygon points="450,196 600,108 750,196" fill="#17121f" />
+        <rect x="498" y="228" width="64" height="52" fill="#f5b942" opacity="0.8" />
+        <line x1="530" y1="228" x2="530" y2="280" stroke="#2b2338" stroke-width="3" />
+        <line x1="498" y1="254" x2="562" y2="254" stroke="#2b2338" stroke-width="3" />
+        <circle cx="530" cy="254" r="60" fill="url(#warmGlow)" opacity="0.25" />
+        <!-- door -->
+        <rect id="door-light" x="620" y="250" width="52" height="92" fill="#ffd98a" />
+        <rect id="door-panel" x="620" y="250" width="52" height="92" fill="#4a2f1a" />
+        <circle cx="664" cy="298" r="3" fill="#e5c579" />
+
+        <g id="igawa-out"><g id="igawa-out-body"><use href="#igawa-shape" /></g></g>
+      </g>
+
+      <!-- ===== INSIDE: father's bedroom; anime artwork is embedded in #anime-bedroom-art ===== -->
+      <g id="scene-inside" class="story-scene">
+        <image id="anime-bedroom-art" x="0" y="0" width="800" height="450" preserveAspectRatio="xMidYMid slice" href="./bedroom-art.png" />
+        <rect width="800" height="450" fill="url(#roomWall)" />
+        <rect y="348" width="800" height="102" fill="#241a17" />
+        <rect y="346" width="800" height="4" fill="#3a2a22" />
+        <!-- window -->
+        <rect x="90" y="100" width="130" height="140" fill="#0f1830" stroke="#5b4a3a" stroke-width="5" />
+        <line x1="155" y1="100" x2="155" y2="240" stroke="#5b4a3a" stroke-width="4" />
+        <line x1="90" y1="170" x2="220" y2="170" stroke="#5b4a3a" stroke-width="4" />
+        <circle cx="190" cy="130" r="9" fill="#fef9c3" opacity="0.85" />
+        <!-- bed -->
+        <rect x="326" y="290" width="340" height="62" fill="#3b281c" />
+        <rect x="326" y="236" width="14" height="116" fill="#33220f" />
+        <rect x="654" y="260" width="12" height="92" fill="#33220f" />
+        <rect x="334" y="262" width="324" height="40" rx="9" fill="#d8d3e3" />
+        <ellipse cx="376" cy="258" rx="38" ry="15" fill="#f1eef7" />
+        <circle cx="378" cy="246" r="19" fill="#e0c4aa" />
+        <path d="M360 242 C360 228, 396 228, 396 242 C390 236, 366 236, 360 242 Z" fill="#c9ccd4" />
+        <line x1="370" y1="248" x2="374" y2="248" stroke="#6b5444" stroke-width="2" stroke-linecap="round" />
+        <line x1="384" y1="248" x2="388" y2="248" stroke="#6b5444" stroke-width="2" stroke-linecap="round" />
+        <rect x="404" y="238" width="254" height="52" rx="11" fill="#55648a" />
+        <!-- father's hand hanging toward Igawa -->
+        <line x1="404" y1="268" x2="352" y2="316" stroke="#e0c4aa" stroke-width="9" stroke-linecap="round" />
+        <circle cx="347" cy="321" r="6.5" fill="#e0c4aa" />
+        <!-- bedside lamp -->
+        <rect x="690" y="300" width="60" height="52" fill="#3b281c" />
+        <rect x="716" y="268" width="8" height="34" fill="#c4a259" />
+        <circle id="lamp-glow" cx="720" cy="262" r="110" fill="url(#warmGlow)" opacity="0.7" />
+        <polygon points="702,268 738,268 730,246 710,246" fill="#ffe7a3" />
+        <!-- heart monitor -->
+        <rect x="560" y="120" width="150" height="86" rx="8" fill="#10131a" stroke="#4b5563" stroke-width="3" />
+        <rect x="570" y="130" width="130" height="66" rx="4" fill="#04110a" />
+        <path id="ecg-line" d="M574 164 H696" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round" />
+        <text x="635" y="188" text-anchor="middle" font-size="11" fill="#f87171" font-family="Inter, sans-serif" font-weight="700">0 BPM</text>
+
+        <g id="igawa-in"><g id="igawa-in-body"><use href="#igawa-shape" /></g></g>
+        <rect id="room-dark" width="800" height="450" fill="#02030a" />
+      </g>
+    </svg>
+
+    <div class="absolute top-5 inset-x-0 flex justify-center pointer-events-none px-4">
+      <div class="story-date font-title text-xs sm:text-base tracking-[0.3em] text-amber-200/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] text-center">
+        JANUARY 1, 2027 &bull; 12:15 AM
+      </div>
+    </div>
+    <button id="story-skip-btn" class="absolute top-4 right-4 glass-panel rounded-xl px-3 py-2 text-xs text-amber-200 hover:text-white transition cursor-pointer">
+      Skip &#9197;
+    </button>
+    <div class="absolute bottom-6 sm:bottom-10 inset-x-0 flex justify-center px-4 pointer-events-none">
+      <div class="story-cinematic-caption rounded-2xl px-5 py-4 sm:py-5 max-w-3xl w-full text-center shadow-2xl">
+        <p id="story-caption" class="text-sm sm:text-base text-slate-100 leading-relaxed min-h-[2.6em]"></p>
+      </div>
+    </div>
+    <div id="story-fade" class="absolute inset-0"></div>
+  </div>
+
+  <!-- BAD ENDING STORYBOOK: illustrated pages that flip like a book (max 20s, click / Skip to turn) -->
+  <div id="storybook-overlay" class="fixed inset-0" aria-label="Bad ending storybook">
+    <div id="sb-book" class="sb-book"></div>
+    <div id="sb-dots" class="sb-dots" aria-hidden="true"></div>
+    <div class="sb-hint">Click anywhere to turn the page &#9656;</div>
+    <button id="sb-skip-btn" type="button" class="glass-panel rounded-xl px-3 py-2 text-xs text-amber-200 hover:text-white transition cursor-pointer">
+      Skip &#9197;
+    </button>
+    <div id="sb-timer" class="sb-timer"><i></i></div>
+  </div>
+
+  <!-- ENDING SCREEN OVERLAY (Ornate RPG Reference Card Design) -->
+  <div id="ending-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md">
+    <div class="ornate-card">
+      <!-- Filigree Scrollwork Corner SVGs (All 4 Corners) -->
+      <svg class="ornate-corner tl" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M4 4 H36 M4 4 V36" stroke="#e5c579" stroke-width="2.2"/>
+        <path d="M10 10 H28 M10 10 V28" stroke="#c89f4e" stroke-width="1.2"/>
+        <path d="M4 18 C14 18, 18 14, 18 4" stroke="#e5c579" stroke-width="1.6"/>
+        <path d="M18 10 C22 10, 24 14, 20 18 C16 22, 10 22, 10 18" stroke="#f5d98e" stroke-width="1.3"/>
+        <circle cx="10" cy="10" r="2.2" fill="#f5d98e"/>
+      </svg>
+      <svg class="ornate-corner tr" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M4 4 H36 M4 4 V36" stroke="#e5c579" stroke-width="2.2"/>
+        <path d="M10 10 H28 M10 10 V28" stroke="#c89f4e" stroke-width="1.2"/>
+        <path d="M4 18 C14 18, 18 14, 18 4" stroke="#e5c579" stroke-width="1.6"/>
+        <path d="M18 10 C22 10, 24 14, 20 18 C16 22, 10 22, 10 18" stroke="#f5d98e" stroke-width="1.3"/>
+        <circle cx="10" cy="10" r="2.2" fill="#f5d98e"/>
+      </svg>
+      <svg class="ornate-corner bl" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M4 4 H36 M4 4 V36" stroke="#e5c579" stroke-width="2.2"/>
+        <path d="M10 10 H28 M10 10 V28" stroke="#c89f4e" stroke-width="1.2"/>
+        <path d="M4 18 C14 18, 18 14, 18 4" stroke="#e5c579" stroke-width="1.6"/>
+        <path d="M18 10 C22 10, 24 14, 20 18 C16 22, 10 22, 10 18" stroke="#f5d98e" stroke-width="1.3"/>
+        <circle cx="10" cy="10" r="2.2" fill="#f5d98e"/>
+      </svg>
+      <svg class="ornate-corner br" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M4 4 H36 M4 4 V36" stroke="#e5c579" stroke-width="2.2"/>
+        <path d="M10 10 H28 M10 10 V28" stroke="#c89f4e" stroke-width="1.2"/>
+        <path d="M4 18 C14 18, 18 14, 18 4" stroke="#e5c579" stroke-width="1.6"/>
+        <path d="M18 10 C22 10, 24 14, 20 18 C16 22, 10 22, 10 18" stroke="#f5d98e" stroke-width="1.3"/>
+        <circle cx="10" cy="10" r="2.2" fill="#f5d98e"/>
+      </svg>
+
+      <div class="ornate-card-inner text-center flex flex-col items-center">
+        <!-- Top Decorative Swirl Divider -->
+        <svg class="w-40 sm:w-52 h-4 mb-1.5 opacity-90" viewBox="0 0 220 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M10 10 H85 C95 10, 98 4, 104 4" stroke="#d4af64" stroke-width="1.2"/>
+          <path d="M210 10 H135 C125 10, 122 4, 116 4" stroke="#d4af64" stroke-width="1.2"/>
+          <polygon points="110,2 115,9 110,16 105,9" fill="#f5d98e"/>
+          <circle cx="88" cy="10" r="1.6" fill="#d4af64"/>
+          <circle cx="132" cy="10" r="1.6" fill="#d4af64"/>
+        </svg>
+
+        <!-- Header Badge Flanked by Golden Wing Flourishes -->
+        <div class="flex items-center justify-center gap-2 sm:gap-3 w-full">
+          <svg class="w-8 h-6 sm:w-11 sm:h-7 shrink-0" viewBox="0 0 48 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M46 18 C32 18, 16 12, 4 2 C10 10, 18 15, 28 17 C16 16, 10 14, 6 10 C12 18, 22 22, 34 21 C24 22, 16 21, 12 18 C18 24, 30 26, 44 23" fill="url(#wingGradL)" stroke="#fae6a8" stroke-width="0.6"/>
+            <defs><linearGradient id="wingGradL" x1="4" y1="2" x2="46" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#fef08a"/><stop offset="1" stop-color="#b47a22"/></linearGradient></defs>
+          </svg>
+          <div id="ending-badge" class="font-title text-xs sm:text-base font-bold uppercase tracking-[0.2em] text-amber-200 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+            ENDING
+          </div>
+          <svg class="w-8 h-6 sm:w-11 sm:h-7 shrink-0 -scale-x-100" viewBox="0 0 48 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M46 18 C32 18, 16 12, 4 2 C10 10, 18 15, 28 17 C16 16, 10 14, 6 10 C12 18, 22 22, 34 21 C24 22, 16 21, 12 18 C18 24, 30 26, 44 23" fill="url(#wingGradR)" stroke="#fae6a8" stroke-width="0.6"/>
+            <defs><linearGradient id="wingGradR" x1="4" y1="2" x2="46" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#fef08a"/><stop offset="1" stop-color="#b47a22"/></linearGradient></defs>
+          </svg>
+        </div>
+
+        <!-- Divider Below Badge -->
+        <svg class="w-40 sm:w-52 h-4 mt-1.5 mb-3 opacity-85" viewBox="0 0 220 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M25 8 H88 C96 8, 99 14, 104 14" stroke="#d4af64" stroke-width="1.2"/>
+          <path d="M195 8 H132 C124 8, 121 14, 116 14" stroke="#d4af64" stroke-width="1.2"/>
+          <polygon points="110,3 114,9 110,15 106,9" fill="#f5d98e"/>
+        </svg>
+
+        <!-- Prominent Ending Title -->
+        <div id="ending-title-container" class="relative h-12 sm:h-16 w-full flex items-center justify-center my-1">
+          <h2 id="ending-title" class="font-title text-2xl sm:text-4xl font-extrabold text-amber-200 tracking-wider"></h2>
+        </div>
+
+        <!-- Decorative Gold Swirl Divider Under Title -->
+        <svg class="w-36 sm:w-44 h-4 mt-1 mb-4 opacity-90" viewBox="0 0 200 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M15 9 H78 C86 9, 88 15, 95 14 C100 13, 103 9, 100 5 C97 1, 91 4, 92 9" stroke="#d4af64" stroke-width="1.25"/>
+          <path d="M185 9 H122 C114 9, 112 15, 105 14 C100 13, 97 9, 100 5 C103 1, 109 4, 108 9" stroke="#d4af64" stroke-width="1.25"/>
+          <circle cx="100" cy="9" r="2.2" fill="#f5d98e"/>
+        </svg>
+
+        <!-- Narrative Text Paragraph -->
+        <p id="ending-text" class="text-sm sm:text-[15px] text-slate-100/95 leading-relaxed max-w-md mb-6"></p>
+
+        <!-- Beveled Gold-Framed Restart Button -->
+        <button id="restart-game-btn" class="btn-ornate-restart text-sm sm:text-base">
+          RESTART GAME
+        </button>
+
+        <div class="text-[10px] sm:text-xs uppercase tracking-[0.22em] text-amber-200/55 mt-3.5 font-semibold">
+          Press Any Key to Restart
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COVER PAGE / TITLE SCREEN -->
+  <div id="cover-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-between p-4 sm:p-8">
+    <div class="w-full max-w-6xl flex items-center justify-end gap-2">
+      <button id="cover-manual-btn" type="button" class="glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm text-amber-200 hover:text-white transition flex items-center gap-2 cursor-pointer">
+        <span aria-hidden="true">📖</span>
+        <span>How to Play</span>
+      </button>
+      <button id="cover-mute-btn" class="glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm text-amber-200 hover:text-white transition flex items-center gap-2 cursor-pointer">
+        <span id="cover-mute-icon">🔊</span>
+        <span class="hidden sm:inline">Audio</span>
+      </button>
+    </div>
+
+    <div class="cover-main flex flex-col items-center text-center mb-4 sm:mb-8 max-w-xl">
+      <h1 id="game-title" class="cover-title font-title">Hold My Hand</h1>
+      <p class="cover-date text-amber-100/90 text-xs sm:text-sm tracking-widest uppercase mb-3 drop-shadow font-semibold">
+        December 31, 2026 &bull; 11:30 PM
+      </p>
+      <button id="start-game-btn" class="btn-gold font-title text-lg sm:text-2xl font-extrabold tracking-widest px-10 sm:px-14 py-3.5 sm:py-4 rounded-2xl border border-amber-200 cursor-pointer shadow-2xl">
+        PLAY
+      </button>
+      <p class="cover-hint text-slate-200/80 text-xs mt-4 drop-shadow">
+        Click/Tap floor to move &bull; Tap glowing furniture to inspect &bull; Desktop WASD supported
+      </p>
+    </div>
+  </div>
+
+  <!-- INTRO PHONE CALL OVERLAY (11:30 PM) -->
+  <div id="phone-overlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 backdrop-blur-md">
+    <div class="call-wrap">
+      <!-- tilted polaroid of the night street (sits behind the card) -->
+      <div class="call-polaroid" aria-hidden="true">
+        <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="polSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#1b1646" /><stop offset="1" stop-color="#4a3f86" />
+            </linearGradient>
+            <radialGradient id="polLamp" cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stop-color="#ffd98a" stop-opacity="0.95" /><stop offset="1" stop-color="#ffd98a" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="120" height="120" fill="url(#polSky)" />
+          <g fill="#fff"><circle cx="18" cy="14" r="1" /><circle cx="48" cy="26" r="0.8" /><circle cx="92" cy="12" r="1.1" /><circle cx="104" cy="34" r="0.8" /></g>
+          <rect x="6" y="58" width="22" height="46" fill="#241d44" /><rect x="86" y="50" width="28" height="54" fill="#2a2250" />
+          <rect x="62" y="30" width="3" height="76" fill="#15122e" />
+          <circle cx="63" cy="30" r="14" fill="url(#polLamp)" /><circle cx="63" cy="30" r="3" fill="#ffe7a3" />
+          <rect y="98" width="120" height="22" fill="#171436" />
+          <rect x="58" y="104" width="10" height="14" fill="#ffd98a" opacity="0.35" />
+        </svg>
+      </div>
+
+    <div class="call-card">
+      <!-- corner sparkles -->
+      <span class="call-spark" style="top: 14px; left: -4px;"></span>
+      <span class="call-spark" style="top: 52%; right: -5px; animation-delay: 0.9s;"></span>
+      <span class="call-spark" style="bottom: -5px; left: 52%; animation-delay: 1.7s;"></span>
+
+      <!-- header -->
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div class="call-avatar">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path fill="#fb7185" d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div id="phone-title" class="text-xl sm:text-3xl font-extrabold tracking-wide text-amber-50 leading-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">UNKNOWN NUMBER</div>
+            <div id="phone-meta" class="text-[11px] sm:text-sm text-slate-300 mt-0.5">11:30 PM &bull; New Year's Eve 2026 &bull; Loop 1/4</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- conversation -->
+      <div class="call-panel mt-4">
+        <div id="phone-dialogue-box" class="min-h-[120px]"></div>
+        <div class="call-wave" aria-hidden="true">
+          <i style="animation-delay:0s"></i><i style="animation-delay:.1s"></i><i style="animation-delay:.2s"></i><i style="animation-delay:.3s"></i><i style="animation-delay:.4s"></i>
+          <i style="animation-delay:.5s"></i><i style="animation-delay:.6s"></i><i style="animation-delay:.7s"></i><i style="animation-delay:.8s"></i><i style="animation-delay:.9s"></i>
+          <i style="animation-delay:.1s"></i><i style="animation-delay:.3s"></i><i style="animation-delay:.5s"></i><i style="animation-delay:.7s"></i><i style="animation-delay:.9s"></i>
+          <i style="animation-delay:.2s"></i><i style="animation-delay:.4s"></i><i style="animation-delay:.6s"></i><i style="animation-delay:.8s"></i><i style="animation-delay:0s"></i>
+        </div>
+      </div>
+
+      <!-- choices -->
+      <div class="call-choices grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+        <button id="btn-stay-friends" class="call-btn call-btn-friends" type="button">
+          <svg viewBox="0 0 24 24" fill="#a5b4fc" xmlns="http://www.w3.org/2000/svg"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 13c-3 0-6 1.5-6 4v2h12v-2c0-2.5-3-4-6-4zm7 .2c-.3 0-.6 0-.9.1 1.2.9 1.9 2.1 1.9 3.7v2h5v-2c0-2.2-2.7-3.8-6-3.8z" /></svg>
+          Stay with Friends
+        </button>
+        <button id="btn-rush-home" class="call-btn call-btn-home" type="button">
+          <svg viewBox="0 0 24 24" fill="#2a1604" xmlns="http://www.w3.org/2000/svg"><path d="M12 3 2 12h3v8h5v-5h4v5h5v-8h3L12 3z" /></svg>
+          Rush Home to Dad
+          <svg viewBox="0 0 24 24" fill="none" stroke="#2a1604" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M9 5l7 7-7 7" /></svg>
+        </button>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="game-hud" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-4">
+    <div class="hud-top relative">
+      <!-- Main Quest card (top left, reference style) -->
+      <div class="quest-wrap pointer-events-auto relative z-[3] self-start" style="margin: 0.5rem 0 0 0.45rem;">
+        <div id="quest-card" class="quest-card" title="Tap to show / hide quest details">
+          <div class="quest-emblem">
+            <svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+              <circle cx="24" cy="24" r="21" fill="none" stroke="rgba(245,185,66,0.55)" stroke-width="1" stroke-dasharray="2 3" />
+              <path d="M24 3 L27.4 20.6 L45 24 L27.4 27.4 L24 45 L20.6 27.4 L3 24 L20.6 20.6 Z" fill="#ffc94d" />
+              <path d="M24 10 L26 22 L38 24 L26 26 L24 38 L22 26 L10 24 L22 22 Z" fill="#fff3c4" />
+              <circle cx="24" cy="24" r="3" fill="#b45309" />
+            </svg>
+          </div>
+          <div class="quest-head"><span>Main Quest</span><span class="quest-toggle" aria-hidden="true"></span></div>
+          <div id="quest-title" class="quest-title">Investigate the Ancient Books</div>
+          <div class="quest-obj">
+            <span class="quest-diamond"></span>
+            <span id="quest-objective">Find the hidden clue in Dad's study.</span>
+          </div>
+          <div class="quest-clues">
+            <span id="badge-key" class="clue-chip text-slate-400">🗝 Key</span>
+            <span id="badge-myth" class="clue-chip text-slate-400">📖 Mythology</span>
+            <span id="badge-letters" class="clue-chip text-slate-400">✉ Letters</span>
+            <span id="badge-watch" class="clue-chip text-slate-400">⏱ Stopwatch</span>
+          </div>
+          <svg class="quest-book" viewBox="0 0 64 52" aria-hidden="true">
+            <path d="M32 10 C24 5 12 5 4 8 L4 44 C12 41 24 41 32 46 C40 41 52 41 60 44 L60 8 C52 5 40 5 32 10 Z" fill="rgba(245,185,66,0.12)" stroke="#ffc94d" stroke-width="2.4" stroke-linejoin="round" />
+            <path d="M32 10 L32 46" stroke="#ffc94d" stroke-width="2" />
+            <path d="M9 17 C15 15 22 16 27 19 M9 25 C15 23 22 24 27 27 M9 33 C15 31 22 32 27 35 M37 19 C42 16 49 15 55 17 M37 27 C42 24 49 23 55 25 M37 35 C42 32 49 31 55 33" stroke="rgba(255,226,160,0.85)" stroke-width="1.6" fill="none" stroke-linecap="round" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Countdown (top centre, reference style) -->
+      <div class="hud-countdown">
+        <div class="hud-countdown-pill">
+          <span class="hud-spark top"></span>
+          <span class="hud-spark bottom"></span>
+          <svg class="hud-countdown-icon" viewBox="0 0 32 32" fill="none" stroke="#ffc94d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="16" cy="16" r="12.5" />
+            <path d="M16 8.5 V16 L21.5 19.5" />
+          </svg>
+          <div id="hud-clock">11:45 PM</div>
+        </div>
+        <div id="hud-loop" class="hud-loop-label"><span>Loop 1 / 4</span><span class="hud-loop-date"> &bull; Dec 31, 2026</span></div>
+      </div>
+
+      <div class="hud-actions flex items-center gap-2 pointer-events-auto relative z-[3]" style="margin-top: 0.15rem;">
+        <button id="hud-manual-btn" class="hud-mute hud-help" type="button" title="How to Play" aria-label="How to Play">?</button>
+        <button id="hud-pause-btn" class="hud-mute hud-pause" type="button" title="Pause (Esc)" aria-label="Pause">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor" /><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor" /></svg>
+        </button>
+        <button id="hud-mute-btn" class="hud-mute" type="button" title="Toggle Audio" aria-label="Toggle Audio">
+          <span id="hud-mute-icon">🔊</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Dialogue panel (right side, reference style) -->
+    <div class="hud-dialogue-row w-full flex justify-end pointer-events-none">
+      <div id="dialogue-box" class="hidden dlg-wrap pointer-events-auto">
+        <div class="dlg-plate"><span id="dialogue-speaker">Igawa</span></div>
+        <div class="dlg-portrait">
+          <div class="dlg-portrait-inner">
+            <img id="dialogue-portrait-art" src="./mr.igawa.png" alt="Character Portrait" />
+          </div>
+        </div>
+        <div class="dlg-card">
+          <p id="dialogue-text" class="dlg-text"></p>
+          <div id="dialogue-note" class="hidden dlg-note">
+            <svg class="dlg-note-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 L14.2 9.8 L23 12 L14.2 14.2 L12 23 L9.8 14.2 L1 12 L9.8 9.8 Z" fill="#ffd36e" /><path d="M12 7 L13 11 L17 12 L13 13 L12 17 L11 13 L7 12 L11 11 Z" fill="#fff6d6" /></svg>
+            <span id="dialogue-note-text"></span>
+          </div>
+          <div id="choice-menu" class="hidden dlg-choices"></div>
+          <button id="dialogue-close-btn" class="dlg-close" type="button">Close ✕</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE MENU (also acts as an invisible input shield while the game is paused by tab switch, focus loss or a GamePix event) -->
+  <div id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="pause-card">
+      <h2 id="pause-title" class="pause-title font-title">PAUSED</h2>
+      <p class="pause-sub">The night waits for you.</p>
+      <div class="pause-actions">
+        <button id="pause-resume-btn" class="btn-gold font-title pause-btn pause-btn-primary" type="button">RESUME</button>
+        <button id="pause-restart-btn" class="pause-btn" type="button">RESTART</button>
+        <button id="pause-manual-btn" class="pause-btn" type="button">HOW TO PLAY</button>
+        <button id="pause-quit-btn" class="pause-btn pause-btn-danger" type="button">QUIT GAME</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOW TO PLAY MANUAL (opens from the cover / HUD buttons; shown automatically the first time you press PLAY) -->
+  <div id="manual-overlay" class="hidden fixed inset-0 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="manual-title">
+    <div class="manual-card">
+      <h2 id="manual-title" class="manual-title font-title">HOW TO PLAY</h2>
+
+      <p class="manual-goal">
+        <strong>Goal:</strong> Dad is in danger at midnight. Find the clues in the house, then stay by his side.
+      </p>
+
+      <div class="manual-tabs" role="tablist">
+        <button id="manual-tab-desktop" class="manual-tab" type="button" role="tab" data-tab="desktop">🖥 Desktop</button>
+        <button id="manual-tab-mobile" class="manual-tab" type="button" role="tab" data-tab="mobile">📱 Mobile</button>
+      </div>
+
+      <div class="manual-body">
+        <ul id="manual-panel-desktop" class="manual-list" role="tabpanel">
+          <li><span class="manual-key">Click</span> the floor to walk there.</li>
+          <li><span class="manual-key">W A S D</span> or <span class="manual-key">Arrow keys</span> also move Igawa.</li>
+          <li><span class="manual-key">Click</span> glowing furniture or Dad to look, talk or pick things up.</li>
+          <li><span class="manual-key">Esc</span> closes this guide.</li>
+        </ul>
+        <ul id="manual-panel-mobile" class="manual-list" role="tabpanel">
+          <li><span class="manual-key">Tap</span> the floor to walk there.</li>
+          <li><span class="manual-key">Tap</span> glowing furniture or Dad to look, talk or pick things up.</li>
+          <li><span class="manual-key">Tap</span> a dialogue choice to answer, and <span class="manual-key">Next</span> to continue.</li>
+          <li><span class="manual-key">Tap</span> the Main Quest card to show or hide it.</li>
+        </ul>
+
+        <h3 class="manual-sub font-title">The Basics</h3>
+        <ul class="manual-list">
+          <li>The clock at the top shows the time. The night ends at <strong>12:15 AM</strong>.</li>
+          <li>Find 4 clues: <strong>Key</strong>, <strong>Mythology</strong>, <strong>Letters</strong>, <strong>Stopwatch</strong>. The quest card tells you what to do next.</li>
+          <li>With all 4 clues, go to Dad's bed. You can choose <strong>Hold My Hand</strong> and stay beside him until 12:15 AM.</li>
+          <li>Time rewinds when the night ends. Your clues reset, so you search again.</li>
+        </ul>
+      </div>
+
+      <button id="manual-close-btn" class="btn-gold font-title manual-close" type="button">GOT IT</button>
+    </div>
+  </div>
+
+  <script defer src="./game.js"></script>
+  <script>
+    // Loading safety net: if the engine or assets never finish loading, tell the player instead of spinning forever.
+    (function () {
+      function fail(msg) {
+        var screen = document.getElementById('loading-screen');
+        var text = document.getElementById('loading-text');
+        if (!screen || window.__hmhReady || screen.classList.contains('is-done')) return;
+        if (text) text.textContent = msg;
+        screen.classList.add('is-error');
+      }
+      window.addEventListener('load', function () {
+        if (typeof THREE === 'undefined') fail('Could not load the 3D engine. Check your connection and reload.');
+      });
+      setTimeout(function () { fail('Still loading… if this keeps happening, check your connection and reload.'); }, 25000);
+    })();
+  </script>
+</body>
+</html>
