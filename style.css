@@ -18,7 +18,7 @@
         #070b18;
     }
 
-    /* LOADING SCREEN BACKGROUND */
+  /* LOADING SCREEN BACKGROUND */
 #loading-screen {
     position: fixed;
     inset: 0;
@@ -1062,11 +1062,40 @@
 
     /* ---- Loading screen ---- */
     #loading-screen {
-      position: fixed; inset: 0; z-index: 100;
-      display: flex; align-items: center; justify-content: center; padding: 16px;
-      background: radial-gradient(ellipse at 50% 42%, rgba(245, 185, 66, 0.16) 0%, rgba(7, 11, 24, 0.96) 62%), #070b18;
-      opacity: 1; transition: opacity 0.6s ease;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+
+    /* Japanese time-loop background */
+    background:
+        linear-gradient(
+            rgba(5, 8, 25, 0.25),
+            rgba(5, 8, 25, 0.45)
+        ),
+        url("./loading-background.jpg");
+
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    opacity: 1;
+    transition: opacity 0.6s ease;
     }
+
+   #loading-screen.is-done {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+   #loading-screen.is-gone {
+    display: none;
+  }
+
     #loading-screen.is-done { opacity: 0; pointer-events: none; }
     #loading-screen.is-gone { display: none; }
     .loading-inner { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; max-width: 100%; }
