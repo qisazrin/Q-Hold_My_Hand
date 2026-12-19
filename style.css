@@ -10,11 +10,11 @@
     }
     .font-title { font-family: 'Cinzel', serif; }
 
-    /* Cover screen backdrop using uploaded cover-page.jpeg */
+    /* Cover screen backdrop using uploaded cover-page.jpg */
     #cover-screen {
       background:
         radial-gradient(circle at 50% 45%, rgba(245, 185, 66, 0.14) 0%, rgba(7, 11, 24, 0.52) 55%, rgba(7, 11, 24, 0.92) 100%),
-        url('./cover-page.jpeg') center/cover no-repeat,
+        url('./cover-page.jpg') center/cover no-repeat,
         #070b18;
     }
 

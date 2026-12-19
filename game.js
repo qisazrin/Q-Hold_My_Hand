@@ -1790,7 +1790,7 @@ function preloadImage(src, timeoutMs = 8000) {
 }
 function bootGame() {
   const screen = document.getElementById('loading-screen'), fill = document.getElementById('loading-bar-fill'), label = document.getElementById('loading-text');
-  const assets = ['./cover-page.jpeg', './game-background.jpg', './mr.igawa.png', './mr.zuka.png', './bedroom-art.png'];
+  const assets = ['./cover-page.jpg', './game-background.jpg', './mr.igawa.png', './mr.zuka.png', './bedroom-art.png'];
   const total = assets.length + 2; let done = 0;
   const step = (text) => { done += 1; if (fill) fill.style.width = `${Math.round((done / total) * 100)}%`; if (label && text) label.textContent = text; };
   onResize(); requestAnimationFrame(animate);
