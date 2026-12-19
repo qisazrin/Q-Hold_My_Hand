@@ -18,6 +18,30 @@
         #070b18;
     }
 
+    /* LOADING SCREEN BACKGROUND */
+#loading-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+
+    background-image:
+        linear-gradient(
+            rgba(5, 8, 25, 0.65),
+            rgba(5, 8, 25, 0.80)
+        ),
+        url("./loading-background.jpg");
+
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+/* Keep loading content above the background */
+.loading-inner {
+    position: relative;
+    z-index: 1;
+}
+
     @keyframes pulseGold {
       0%, 100% { box-shadow: 0 0 18px rgba(245, 185, 66, 0.45), 0 0 40px rgba(245, 185, 66, 0.18); }
       50% { box-shadow: 0 0 28px rgba(245, 185, 66, 0.8), 0 0 60px rgba(245, 185, 66, 0.35); }
