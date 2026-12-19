@@ -306,6 +306,9 @@
   <!-- COVER PAGE / TITLE SCREEN -->
   <div id="cover-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-between p-4 sm:p-8">
     <div class="w-full max-w-6xl flex items-center justify-end gap-2">
+      <button id="cover-tutorial-btn" type="button" class="glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm text-amber-200 hover:text-white transition flex items-center gap-2 cursor-pointer">
+        <span aria-hidden="true">🎓</span>
+        <span>Tutorial</span>
       <button id="cover-manual-btn" type="button" class="glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm text-amber-200 hover:text-white transition flex items-center gap-2 cursor-pointer">
         <span aria-hidden="true">📖</span>
         <span>How to Play</span>
@@ -451,6 +454,8 @@
       </div>
 
       <div class="hud-actions flex items-center gap-2 pointer-events-auto relative z-[3]" style="margin-top: 0.15rem;">
+        <button id="hud-tutorial-btn" class="hud-mute hud-tut" type="button" title="Tutorial" aria-label="Tutorial">🎓</button>
+        <button id="hud-quit-btn" class="hud-quit font-title" type="button" style="display:none" title="Quit tutorial" aria-label="Quit tutorial">QUIT</button>
         <button id="hud-manual-btn" class="hud-mute hud-help" type="button" title="How to Play" aria-label="How to Play">?</button>
         <button id="hud-pause-btn" class="hud-mute hud-pause" type="button" title="Pause (Esc)" aria-label="Pause">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor" /><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor" /></svg>
@@ -496,6 +501,29 @@
       </div>
     </div>
   </div>
+
+   <!-- FIRST-RUN TUTORIAL (guided steps during the first night; the clock is paused until it ends) -->
+  <div id="tutorial" class="hidden" aria-live="polite">
+    <div id="tut-splash" style="display:none">
+      <div class="tut-splash-title font-title">TUTORIAL</div>
+      <div class="tut-splash-sub">Learn the basics before the night begins</div>
+    </div>
+    <div id="tut-pointer" style="display:none" aria-hidden="true">
+      <svg viewBox="0 0 40 48"><path d="M20 46 L4 22 H14 V2 H26 V22 H36 Z" fill="#ffd36e" stroke="#7a4a05" stroke-width="2.5" stroke-linejoin="round" /></svg>
+    </div>
+    <div id="tut-card" class="tut-card">
+      <div class="tut-head">
+        <span id="tut-step" class="tut-step">1 / 5</span>
+        <span class="tut-mode">Tutorial</span>
+      </div>
+      <div id="tut-title" class="tut-title font-title"></div>
+      <p id="tut-text" class="tut-text"></p>
+      <div class="tut-actions">
+        <button id="tut-next" class="btn-gold font-title tut-next" type="button">NEXT</button>
+      </div>
+    </div>
+  </div>
+
 
   <!-- HOW TO PLAY MANUAL (opens from the cover / HUD buttons; shown automatically the first time you press PLAY) -->
   <div id="manual-overlay" class="hidden fixed inset-0 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="manual-title">
