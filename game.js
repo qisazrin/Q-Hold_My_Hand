@@ -1585,7 +1585,7 @@ canvas.addEventListener('pointerdown', (e) => {
 window.addEventListener('keydown', (e) => {
   SoundFX.init();
   if (manualOpen) { if (e.key === 'Escape') Manual.close(); return; }
-  if (e.key === 'Escape') { if (Pause.has('menu')) { PauseMenu.close(); return; } if (PauseMenu.canOpen()) { PauseMenu.open(); return; } }
+  if (e.key === 'Escape') { if (Pause.has('menu')) { PauseMenuGame.close(); return; } if (PauseMenuGame.canOpen()) { PauseMenuGame.open(); return; } }
   if (Pause.active) return;
   if (loopState.phase === 'ending') {
     if (e.ctrlKey || e.metaKey || e.altKey || /^(Shift|Control|Alt|Meta|Tab|CapsLock|F\d+)$/.test(e.key)) return;
@@ -1744,11 +1744,11 @@ const PauseMenuGame = {
   open() { if (!this.canOpen()) return; SoundFX.init(); Pause.add('menu'); try { document.getElementById('pause-resume-btn').focus({ preventScroll: true }); } catch (e) {} },
   close() { if (!Pause.has('menu')) return; Pause.remove('menu'); try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {} SoundFX.init(); }
 };
-document.getElementById('hud-pause-btn').addEventListener('click', () => { SoundFX.init(); if (Pause.has('menu')) PauseMenu.close(); else PauseMenu.open(); });
-document.getElementById('pause-resume-btn').addEventListener('click', () => PauseMenu.close());
-document.getElementById('pause-restart-btn').addEventListener('click', () => { PauseMenu.close(); fullRestart(); });
+document.getElementById('hud-pause-btn').addEventListener('click', () => { SoundFX.init(); if (Pause.has('menu')) PauseMenuGame.close(); else PauseMenuGame.open(); });
+document.getElementById('pause-resume-btn').addEventListener('click', () => PauseMenuGame.close());
+document.getElementById('pause-restart-btn').addEventListener('click', () => { PauseMenuGame.close(); fullRestart(); });
 document.getElementById('pause-manual-btn').addEventListener('click', () => { SoundFX.init(); Manual.open(); });
-document.getElementById('pause-quit-btn').addEventListener('click', () => { PauseMenu.close(); quitToTitle(); });
+document.getElementById('pause-quit-btn').addEventListener('click', () => { PauseMenuGame.close(); quitToTitle(); });
 
 /*************************************************************************
  * 13. VISIBILITY, FOCUS, AUDIO UNLOCK & GAMEPIX EVENTS
