@@ -1692,6 +1692,7 @@ function animate(frameNow) {
   }
   placeCamera(dt, false);
   renderer.render(scene, camera);
+  Tutorial.frame();
 }
 
 /*************************************************************************
@@ -1789,3 +1790,238 @@ function bootGame() {
   });
 }
 bootGame();
+
+/*************************************************************************
+     * 15. TUTORIAL MODE
+     * A separate practice night: PLAY on a first visit (or the Tutorial buttons) drops Igawa into the
+     * house with a "TUTORIAL" title. The clock is paused and nothing carries over to the real game.
+     *   - walk / inspect steps wait for the player's action; info steps use Next
+     *   - the last step ("START THE NIGHT") begins the real game from the phone call
+     *   - QUIT (top right) leaves the tutorial and returns to the title screen
+     * Add ?tutorial=1 to the URL to treat every visit as a first visit while testing.
+     *************************************************************************/
+    const Tutorial = {
+      storageKey: 'holdMyHand.tutorialDone',   // new key: ignores flags saved by earlier builds
+      mode: false,
+      declinedThisSession: false,   // QUIT: don't push the tutorial again until the next visit           // true for the whole practice night
+      index: 0,
+      startPos: null,
+      splashUntil: 0,
+      spotEl: null,
+      restoreCompact: false,
+      seenInSession: false,
+      shelfPoint: null,
+      // Should PLAY open the tutorial? Yes until it has been completed once (or quit this session).
+      seen() {
+        if (this.seenInSession || this.declinedThisSession) return true;
+        if (/[?&]tutorial(=1|&|$)/.test(location.search)) return false;
+        try { return localStorage.getItem(this.storageKey) === '1'; } catch (e) { return false; }
+      },
+      markSeen() {
+        this.seenInSession = true;
+        try { localStorage.setItem(this.storageKey, '1'); } catch (e) {}
+      },
+      holdsClock() { return this.mode; },
+      steps() {
+        const touch = window.matchMedia('(pointer: coarse)').matches;
+        const tap = touch ? 'Tap' : 'Click';
+        return [
+          { title: 'Walk Around',
+            text: touch ? '<strong>Tap</strong> the floor to walk there. Try walking a few steps.'
+                        : '<strong>Click</strong> the floor to walk there (or use <strong>W A S D</strong> / arrow keys). Try walking a few steps.',
+            gate: 'move' },
+          { title: 'Inspect Things',
+            text: `<strong>${tap}</strong> glowing furniture to inspect it. Go to the <strong>Mythology Bookshelf</strong> (follow the arrow) and inspect it.`,
+            gate: 'interact', interactId: 'bookshelf', target: () => this.bookshelfPoint() },
+          { title: 'Collect Clues',
+            text: 'Each discovery becomes a clue. Find all four: <strong>Key</strong>, <strong>Mythology</strong>, <strong>Letters</strong> and <strong>Stopwatch</strong>. The Main Quest card always tells you what to do next.',
+            spot: '#quest-card', next: true },
+          { title: 'Watch the Clock',
+            text: 'The night ends at <strong>12:15 AM</strong>. Then time rewinds and your clues reset, so use each loop well. In the tutorial the clock is paused.',
+            spot: '.hud-countdown-pill', next: true },
+          { title: 'Stay With Dad',
+            text: `${tap} Dad to talk to him. Once you have all four clues, wait until he lies in bed, then choose <strong>Hold My Hand</strong> and stay beside him until 12:15 AM.`,
+            target: () => new THREE.Vector3(zuka.position.x, 2.4, zuka.position.z), next: true, nextLabel: 'START THE NIGHT' }
+        ];
+      },
+      bookshelfPoint() {
+        if (!this.shelfPoint) {
+          const b = new THREE.Box3().setFromObject(shelfGroup);
+          this.shelfPoint = new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y + 0.2, (b.min.z + b.max.z) / 2);
+        }
+        return this.shelfPoint;
+      },
+      syncButtons() {
+        document.getElementById('hud-quit-btn').style.display = this.mode ? '' : 'none';
+        document.getElementById('hud-tutorial-btn').style.display = this.mode ? 'none' : '';
+      },
+      // Enter the practice night (from the title screen, first PLAY, or the HUD button)
+      start() {
+        if (ClockAnim.active || loopState.rewinding) return;
+        SoundFX.init();
+        closingToken++;                       // cancel timers from any running scene
+        resetPersistentState();
+        loopState = newLoopState('house');
+        loopState.inGameMinutes = 15;         // 11:45 PM, frozen while the tutorial runs
+        hideDialogue(); updateClueBadges();
+        document.getElementById('cover-screen').classList.add('hidden');
+        document.getElementById('phone-overlay').classList.add('hidden');
+        document.getElementById('ending-screen').classList.add('hidden');
+        document.getElementById('game-hud').classList.remove('hidden');
+        resetPositionsForLoop();
+        placeCamera(0, true);
+        this.mode = true; this.index = 0;
+        this.syncButtons();
+        const root = document.getElementById('tutorial');
+        root.classList.remove('hidden');
+        const splash = document.getElementById('tut-splash');
+        splash.style.display = 'flex';
+        splash.style.animation = 'none'; void splash.offsetWidth; splash.style.animation = '';
+        this.splashUntil = performance.now() + 2600;
+        setTimeout(() => { splash.style.display = 'none'; }, 2650);
+        SoundFX.playChime();
+        this.show();
+      },
+      show() {
+        const steps = this.steps();
+        const s = steps[this.index];
+        this.spotOff();
+        document.getElementById('tut-step').textContent = `Step ${this.index + 1} / ${steps.length}`;
+        document.getElementById('tut-title').textContent = s.title;
+        document.getElementById('tut-text').innerHTML = s.text;
+        const nextBtn = document.getElementById('tut-next');
+        nextBtn.style.display = s.next ? '' : 'none';
+        nextBtn.textContent = s.nextLabel || 'NEXT';
+        this.startPos = igawa.position.clone();
+        if (s.spot) this.spotOn(s.spot);
+        const card = document.getElementById('tut-card');
+        card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+      },
+      advance() {
+        if (!this.mode) return;
+        SoundFX.playChime();
+        this.index++;
+        if (this.index >= this.steps().length) this.finish();
+        else this.show();
+      },
+      hideUI() {
+        this.spotOff();
+        document.getElementById('tutorial').classList.add('hidden');
+        document.getElementById('tut-splash').style.display = 'none';
+        document.getElementById('tut-pointer').style.display = 'none';
+      },
+      // Completed: wipe the practice night and begin the real game with the opening phone call
+      finish() {
+        this.mode = false; this.markSeen(); this.hideUI(); this.syncButtons();
+        resetPersistentState();
+        hideDialogue();
+        startPhoneIntro();
+      },
+      // QUIT: leave the practice night and return to the title screen
+      quit() {
+        if (!this.mode) return;
+        this.mode = false; this.declinedThisSession = true; this.hideUI(); this.syncButtons();
+        closingToken++;
+        resetPersistentState();
+        loopState = newLoopState('cover');
+        hideDialogue(); updateClueBadges();
+        resetPositionsForLoop();
+        document.getElementById('game-hud').classList.add('hidden');
+        document.getElementById('cover-screen').classList.remove('hidden');
+      },
+      spotOn(sel) {
+        this.spotEl = document.querySelector(sel);
+        if (!this.spotEl) return;
+        this.spotEl.classList.add('tut-spot');
+        if (this.spotEl.id === 'quest-card' && this.spotEl.classList.contains('compact')) {
+          this.spotEl.classList.remove('compact');   // phones start collapsed: open it so the clue chips show
+          this.restoreCompact = true;
+        }
+      },
+      spotOff() {
+        if (!this.spotEl) return;
+        this.spotEl.classList.remove('tut-spot');
+        if (this.restoreCompact) this.spotEl.classList.add('compact');
+        this.restoreCompact = false;
+        this.spotEl = null;
+      },
+      onInteract(id) {
+        if (!this.mode) return;
+        const s = this.steps()[this.index];
+        if (s.gate === 'interact' && id === s.interactId) this.advance();
+      },
+      // Called every frame: checks the walk gate and places the pointer
+      frame() {
+        if (!this.mode) return;
+        const s = this.steps()[this.index];
+        const splashing = performance.now() < this.splashUntil;
+        if (splashing) this.startPos = igawa.position.clone();   // movement during the title doesn't count
+        else if (s.gate === 'move' && igawa.position.distanceTo(this.startPos) > 2.2) { this.advance(); return; }
+
+        const dlgOpen = !document.getElementById('dialogue-box').classList.contains('hidden');
+        const away = splashing || dlgOpen || manualOpen || loopState.sceneLock;
+        document.getElementById('tut-card').classList.toggle('away', away);
+
+        const ptr = document.getElementById('tut-pointer');
+        let shown = false;
+        if (!away && s.target) {
+          const rect = canvas.getBoundingClientRect();
+          const v = s.target().clone().project(camera);
+          const x = rect.left + (v.x * 0.5 + 0.5) * rect.width;
+          const y = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
+          if (v.z < 1 && x > 8 && x < window.innerWidth - 8 && y > 8 && y < window.innerHeight - 8) {
+            ptr.style.left = `${x}px`; ptr.style.top = `${y}px`;
+            shown = true;
+          }
+        }
+        ptr.style.display = shown ? 'block' : 'none';
+      }
+    };
+    document.getElementById('tut-next').addEventListener('click', () => { SoundFX.init(); Tutorial.advance(); });
+    document.getElementById('hud-quit-btn').addEventListener('click', () => { SoundFX.init(); Tutorial.quit(); });
+    document.getElementById('cover-tutorial-btn').addEventListener('click', () => Tutorial.start());
+    document.getElementById('hud-tutorial-btn').addEventListener('click', () => {
+      SoundFX.init();
+      if (loopState.phase === 'house' && !loopState.sceneLock &&
+          !window.confirm('Leave this run and start the tutorial? Your current progress will be lost.')) return;
+      Tutorial.start();
+    });
+
+    document.getElementById('cover-manual-btn').addEventListener('click', () => { SoundFX.init(); Manual.open(); });
+    document.getElementById('hud-manual-btn').addEventListener('click', () => { SoundFX.init(); Manual.open(); });
+    document.getElementById('manual-close-btn').addEventListener('click', () => Manual.close());
+    document.getElementById('manual-tab-desktop').addEventListener('click', () => Manual.showTab('desktop'));
+    document.getElementById('manual-tab-mobile').addEventListener('click', () => Manual.showTab('mobile'));
+
+    document.getElementById('cover-mute-btn').addEventListener('click', () => { SoundFX.init(); SoundFX.toggleMute(); });
+    document.getElementById('hud-mute-btn').addEventListener('click', () => { SoundFX.init(); SoundFX.toggleMute(); });
+    document.getElementById('start-game-btn').addEventListener('click', () => {
+      SoundFX.init();
+      const begin = () => {
+        document.getElementById('cover-screen').classList.add('hidden');
+        startPhoneIntro();
+      };
+      // First visit: the tutorial comes first. Otherwise straight into the game.
+      if (!Tutorial.seen()) Tutorial.start();
+      else begin();
+    });
+    document.getElementById('btn-stay-friends').addEventListener('click', () => { SoundFX.init(); stayWithFriends(); });
+    // Hang Up is cosmetic: it ends the ringing/waveform but the player must still choose
+    document.getElementById('btn-hang-up').addEventListener('click', () => {
+      document.getElementById('phone-overlay').classList.add('call-ended');
+    });
+    document.getElementById('story-skip-btn').addEventListener('click', () => {
+      StoryCutscene.finish(() => triggerEnding('bad'));
+    });
+    document.getElementById('storybook-overlay').addEventListener('click', () => Storybook.next());
+    document.getElementById('sb-skip-btn').addEventListener('click', (e) => { e.stopPropagation(); Storybook.finish(); });
+    document.getElementById('btn-rush-home').addEventListener('click', () => { SoundFX.init(); enterHouseAt1145(); });
+    document.getElementById('dialogue-close-btn').addEventListener('click', advanceDialogue);
+
+    // Main Quest card: tap to collapse / expand; starts collapsed on phones & short landscape screens
+    const questCardEl = document.getElementById('quest-card');
+    if (window.matchMedia('(max-width: 639px), (max-height: 500px)').matches) questCardEl.classList.add('compact');
+    questCardEl.addEventListener('click', () => questCardEl.classList.toggle('compact'));
+    document.getElementById('restart-game-btn').addEventListener('click', fullRestart);
+
+    window.onload = () => { onResize(); GamePixSafe.loaded(); requestAnimationFrame(animate); };
